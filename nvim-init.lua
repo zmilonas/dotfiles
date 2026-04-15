@@ -369,8 +369,7 @@ require("lazy").setup({
 
       -- Optional: disable copilot for certain filetypes
       vim.g.copilot_filetypes = {
-        ["*"] = true,
-        ["markdown"] = true,
+        ["*"] = false,
         ["help"] = false,
       }
     end,
