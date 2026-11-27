@@ -54,6 +54,8 @@ ln -s "$DOTFILES_DIR/alacritty.toml" ~/.config/alacritty/alacritty.toml
 ln -s "$DOTFILES_DIR/bat.conf" ~/.config/bat/config
 ln -s "$DOTFILES_DIR/tmux.conf" ~/.config/tmux/tmux.conf
 ln -s "$DOTFILES_DIR/nvim-init.lua" ~/.config/nvim/init.lua
+ln -s "$DOTFILES_DIR/caffeine-lease.sh" ~/.claude/hooks/caffeine-lease.sh
+# caffeine-lease.sh only runs once its start/release hooks are registered in ~/.claude/settings.json (not tracked)
 
 # Source my .zshrc
 echo "source $DOTFILES_DIR/.zshrc" >> ~/.zshrc
