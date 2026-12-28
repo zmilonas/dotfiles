@@ -56,6 +56,9 @@ ln -s "$DOTFILES_DIR/tmux.conf" ~/.config/tmux/tmux.conf
 ln -s "$DOTFILES_DIR/nvim-init.lua" ~/.config/nvim/init.lua
 ln -s "$DOTFILES_DIR/caffeine-lease.sh" ~/.claude/hooks/caffeine-lease.sh
 # caffeine-lease.sh only runs once its start/release hooks are registered in ~/.claude/settings.json (not tracked)
+ln -s "$DOTFILES_DIR/claude-subagents.sh" ~/.claude/hooks/claude-subagents.sh
+# claude-subagents.sh feeds the subagent rows in Herdr (mod side-subagents in ~/.config/herdr-app, not tracked).
+# Register it in ~/.claude/settings.json for every event its case statement handles
 
 # Source my .zshrc
 echo "source $DOTFILES_DIR/.zshrc" >> ~/.zshrc
