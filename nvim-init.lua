@@ -7,7 +7,7 @@
 vim = vim
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
   vim.fn.system({
     "git",
     "clone",
@@ -53,9 +53,6 @@ require("lazy").setup({
 
       -- Useful status updates for LSP
       { "j-hui/fidget.nvim", opts = {} },
-
-      -- Additional lua configuration, makes nvim stuff amazing!
-      "folke/neodev.nvim",
     },
   },
 
@@ -102,59 +99,38 @@ require("lazy").setup({
   },
 
   {
-    "ahmedkhalf/project.nvim",
+    -- Project switcher + session manager (replaces project.nvim and auto-session)
+    "coffebar/neovim-project",
+    lazy = false,
+    priority = 100,
     dependencies = {
+      "nvim-lua/plenary.nvim",
       "nvim-telescope/telescope.nvim",
-      "rmagatti/auto-session",
-      "rcarriga/nvim-notify",
-      "nvim-neo-tree/neo-tree.nvim",
+      "Shatur/neovim-session-manager",
     },
-    config = function()
-      require("project_nvim").setup({
-        detection_methods = { "pattern", "lsp" },
-        -- Patterns used to detect project root
-        patterns = {
-          ".git", -- Git repository
-          "composer.json", -- PHP/Laravel projects
-          "package.json", -- Node.js projects
-          "Makefile", -- Make projects
-          "requirements.txt", -- Python projects
-          "pyproject.toml", -- Python projects
-          "setup.py", -- Python projects
-        },
-        show_hidden = false,
-        ignore_lsp = {},
-        exclude_dirs = { "~/.cargo/*", "node_modules/*" },
-        manual_mode = false,
+    init = function()
+      -- neovim-project needs globals saved in sessions
+      vim.opt.sessionoptions:append("globals")
+    end,
+    opts = {
+      projects = { "~/dev/*", "~/dev/*/*", "~/.config/*" },
+      last_session_on_startup = true,
+      picker = { type = "telescope" },
+      session_manager_opts = {
+        autosave_ignore_dirs = { vim.fn.expand("~"), vim.fn.expand("~/Downloads"), vim.fn.expand("~/dev"), "/", "/tmp" },
+        -- neo-tree is closed before each save and reopened after each load
+        autosave_ignore_filetypes = { "neo-tree", "checkhealth", "qf" },
+      },
+    },
+    config = function(_, opts)
+      require("neovim-project").setup(opts)
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "SessionLoadPost",
+        callback = function()
+          require("neo-tree.command").execute({ action = "show", dir = vim.uv.cwd() })
+        end,
       })
-
-      require("telescope").load_extension("projects")
-
-      vim.keymap.set("n", "<leader>P", function()
-        local actions = require("telescope.actions")
-        local action_state = require("telescope.actions.state")
-
-        require("telescope").extensions.projects.projects({
-          attach_mappings = function(prompt_bufnr, map)
-            map("i", "<CR>", function()
-              local selection = action_state.get_selected_entry()
-              actions.close(prompt_bufnr)
-
-              if selection and selection.value then
-                vim.cmd("SessionSave")
-                vim.notify("Switching to " .. selection.value, vim.log.levels.INFO)
-                vim.cmd("cd " .. vim.fn.fnameescape(selection.value))
-                vim.cmd("silent! %bdelete")
-                vim.cmd("SessionRestore")
-                vim.defer_fn(function()
-                  require("neo-tree.command").execute({ action = "show", dir = vim.loop.cwd() })
-                end, 200)
-              end
-            end)
-            return true
-          end,
-        })
-      end, { desc = "Switch Project" })
+      vim.keymap.set("n", "<leader>P", "<cmd>NeovimProjectHistory<cr>", { desc = "Switch Project" })
     end,
   },
 
@@ -190,30 +166,6 @@ require("lazy").setup({
   },
 
   {
-    "rmagatti/auto-session",
-    config = function()
-      require("auto-session").setup({
-        log_level = "error",
-        auto_session_enabled = true,
-        auto_save_enabled = true,
-        auto_restore_enabled = true,
-        auto_session_root_dir = vim.fn.stdpath("data") .. "/sessions/",
-        auto_session_suppress_dirs = { "~/", "~/Downloads", "/", "~/dev" },
-        pre_save_cmds = {
-          function()
-            require("neo-tree.command").execute({ action = "close" })
-          end,
-        },
-        post_restore_cmds = {
-          function()
-            require("neo-tree.command").execute({ action = "show", dir = vim.loop.cwd() })
-          end,
-        },
-      })
-    end,
-  },
-
-  {
     -- Add indentation guides even on blank lines
     "lukas-reineke/indent-blankline.nvim",
     -- Enable `lukas-reineke/indent-blankline.nvim`
@@ -225,7 +177,6 @@ require("lazy").setup({
   -- Fuzzy Finder (files, lsp, etc)
   {
     "nvim-telescope/telescope.nvim",
-    branch = "0.1.x",
     dependencies = {
       "nvim-lua/plenary.nvim",
       -- Fuzzy Finder Algorithm which requires local dependencies to be built.
@@ -244,23 +195,25 @@ require("lazy").setup({
   },
 
   {
-    -- Highlight, edit, and navigate code
+    -- Highlight, edit, and navigate code (main branch: master is frozen/legacy)
     "nvim-treesitter/nvim-treesitter",
-    dependencies = {
-      "nvim-treesitter/nvim-treesitter-textobjects",
-    },
+    branch = "main",
+    lazy = false,
     build = ":TSUpdate",
-    opts = {
-      ensure_installed = {
-        "php",
-        "html",
-        "javascript",
-        "python",
-      },
-      highlight = {
-        enable = true,
-      },
+    dependencies = {
+      { "nvim-treesitter/nvim-treesitter-textobjects", branch = "main" },
     },
+    config = function()
+      require("nvim-treesitter").setup({})
+      require("nvim-treesitter").install({ "php", "html", "javascript", "python" })
+      -- main branch no longer auto-enables highlighting; start it per buffer
+      vim.api.nvim_create_autocmd("FileType", {
+        group = vim.api.nvim_create_augroup("UserTreesitterStart", {}),
+        callback = function(ev)
+          pcall(vim.treesitter.start, ev.buf)
+        end,
+      })
+    end,
   },
 
   -- Laravel Blade templates
@@ -270,7 +223,8 @@ require("lazy").setup({
     ft = "blade",
   },
 
-  "folke/neodev.nvim",
+  -- Lua dev support for editing this config (replaces archived neodev.nvim)
+  { "folke/lazydev.nvim", ft = "lua", opts = {} },
 
   "MunifTanjim/nui.nvim",
 
@@ -310,52 +264,32 @@ require("lazy").setup({
     },
   },
 
-  "hrsh7th/cmp-nvim-lsp",
-  "hrsh7th/cmp-buffer",
-  "hrsh7th/cmp-path",
-
   {
-    -- Autocompletion
-    "hrsh7th/nvim-cmp",
-    dependencies = {
-      "hrsh7th/cmp-nvim-lsp",
-      "hrsh7th/cmp-buffer",
-      "hrsh7th/cmp-path",
+    -- Autocompletion (replaces nvim-cmp and its cmp-* sources)
+    "saghen/blink.cmp",
+    version = "1.*",
+    lazy = false, -- capabilities are read at startup, so load it eagerly
+    opts_extend = { "sources.default" },
+    opts = {
+      keymap = {
+        preset = "default",
+        ["<Down>"] = { "select_next", "fallback" },
+        ["<Up>"] = { "select_prev", "fallback" },
+        ["<CR>"] = { "accept", "fallback" },
+        ["<Tab>"] = { "accept", "fallback" },
+      },
+      completion = {
+        menu = { border = "rounded" },
+        documentation = { auto_show = true, window = { border = "rounded" } },
+      },
+      sources = {
+        default = { "lsp", "path", "buffer", "lazydev" },
+        providers = {
+          buffer = { min_keyword_length = 5 },
+          lazydev = { name = "LazyDev", module = "lazydev.integrations.blink", score_offset = 100 },
+        },
+      },
     },
-    config = function()
-      local cmp = require("cmp")
-      cmp.setup({
-        completion = {
-          completeopt = "menu,menuone,noinsert",
-        },
-        window = {
-          completion = cmp.config.window.bordered(),
-          documentation = cmp.config.window.bordered(),
-        },
-        mapping = cmp.mapping.preset.insert({
-          ["<Down>"] = cmp.mapping.select_next_item(),
-          ["<Up>"] = cmp.mapping.select_prev_item(),
-          ["<C-e>"] = cmp.mapping.abort(),
-          ["<CR>"] = cmp.mapping.confirm({ select = true }),
-          ["<Tab>"] = cmp.mapping.confirm({ select = true }),
-        }),
-        sources = cmp.config.sources({
-          { name = "nvim_lsp", max_item_count = 20 },
-          { name = "luasnip", max_item_count = 5 },
-          { name = "buffer", max_item_count = 5, keyword_length = 5 },
-          { name = "path" },
-        }),
-        sorting = {
-          comparators = {
-            cmp.config.compare.exact,
-            cmp.config.compare.score,
-            cmp.config.compare.kind,
-            cmp.config.compare.length,
-            cmp.config.compare.order,
-          },
-        },
-      })
-    end,
   },
 
   {
@@ -389,7 +323,7 @@ require("lazy").setup({
       {
         "<leader>e",
         function()
-          require("neo-tree.command").execute({ toggle = true, dir = vim.loop.cwd() })
+          require("neo-tree.command").execute({ toggle = true, dir = vim.uv.cwd() })
         end,
         desc = "Explorer NeoTree (cwd)",
       },
@@ -414,7 +348,7 @@ require("lazy").setup({
     end,
     init = function()
       if vim.fn.argc(-1) == 1 then
-        local stat = vim.loop.fs_stat(vim.fn.argv(0))
+        local stat = vim.uv.fs_stat(vim.fn.argv(0))
         if stat and stat.type == "directory" then
           require("neo-tree")
         end
@@ -558,15 +492,11 @@ vim.o.completeopt = "menuone,noselect"
 
 vim.o.termguicolors = true
 
-local capabilities = require("cmp_nvim_lsp").default_capabilities()
-require("mason-lspconfig").setup_handlers({
-  -- auto setup of lsp servers
-  function(server_name)
-    require("lspconfig")[server_name].setup({
-      capabilities = capabilities,
-    })
-  end,
-})
+-- Native LSP config (nvim 0.11+): capabilities apply to every server
+local capabilities = require("blink.cmp").get_lsp_capabilities()
+vim.lsp.config("*", { capabilities = capabilities })
+
+-- mason-lspconfig installs these and enables them via vim.lsp.enable()
 require("mason-lspconfig").setup({
   ensure_installed = {
     "lua_ls",
@@ -580,14 +510,32 @@ require("mason-lspconfig").setup({
     "jsonls",
     "html",
   },
-  automatic_installation = true,
+  -- explicit list: otherwise every installed server (e.g. stylua) gets enabled
+  automatic_enable = {
+    "lua_ls",
+    "ts_ls",
+    "eslint",
+    "pyright",
+    "intelephense",
+    "docker_compose_language_service",
+    "groovyls",
+    "dockerls",
+    "jsonls",
+    "html",
+  },
 })
 
-local lspconfig = require("lspconfig")
-
-lspconfig.groovyls.setup({
+vim.lsp.config("groovyls", {
   filetypes = { "groovy", "jenkinsfile" },
-  root_dir = lspconfig.util.root_pattern(".git", "*.gradle", "Jenkinsfile"),
+  root_dir = function(bufnr, on_dir)
+    local root = vim.fs.root(bufnr, function(name)
+      -- "^[^.]" skips dot-entries such as ~/.gradle, which would otherwise make $HOME the root
+      return name == ".git" or name == "Jenkinsfile" or name:match("^[^.].-%.gradle$") ~= nil
+    end)
+    if root then
+      on_dir(root)
+    end
+  end,
 })
 
 -- Ensure Jenkinsfiles are recognized as Groovy files
